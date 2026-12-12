@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+.coverage
+.pytest_cache/
+# Keep local screenshots, plans and reports out of ordinary git add.
+*.png
+*.PNG
+*.json
+!examples/*.png
+!examples/plan.json
