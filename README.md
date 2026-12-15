@@ -20,7 +20,9 @@ python3.12 -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-Run both examples with the same plan.
+Run `python png_mask_audit.py --demo` to check the bundled clean example. It works from any directory when you give the path to the script. Use `--help` to see the inputs even before installing Pillow. If Pillow is missing, use the installation command above with the same Python interpreter.
+
+To compare the clean and faulty exports with the same plan, run these commands from the project root.
 
 ```sh
 python png_mask_audit.py examples/original.png examples/plan.json examples/clean.png
@@ -33,7 +35,10 @@ Expect **PASS** with exit 0, then **fail** with exit 1. The second command inten
 | --- | --- | --- |
 | 0 | The export matches the supplied plan and strict PNG policy. | Confirm the plan covers every intended area. |
 | 1 | Dimensions, pixels or ancillary chunks failed a check. | Inspect the counts and first affected coordinates. Re-export in your editor. |
-| 2 | A file, plan or command is invalid or unsupported. | Correct the indicated input and rerun. |
+| 2 | An input, the command or the Python environment needs attention. | Check the indicated file, syntax or dependency and rerun. |
+| 130 | You interrupted the audit before a verdict. | Rerun the check before sharing. |
+
+With more than eight rectangles the text report summarizes totals and shows up to eight failed rectangles in plan order. Use `--json` for all of them. When an export has ancillary chunks, `ancillary_categories` counts broad groups such as text, EXIF, color, resolution and time. Unrecognized types are grouped as `unclassified`. The checker never prints private chunk names.
 
 ### Write a plan
 
@@ -83,7 +88,9 @@ python3.12 -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-用同一份清单依次检查合格和故障样本。两张图都是合成数据。
+先运行 `python png_mask_audit.py --demo` 检查自带的合成样本。尚未安装 Pillow 也能用 `python png_mask_audit.py --help` 查看参数。若提示缺少 Pillow，请在同一个 Python 环境中执行上面的安装命令。
+
+在项目根目录用同一份清单依次检查合格和故障样本。两张图都是合成数据。
 
 ```sh
 python png_mask_audit.py examples/original.png examples/plan.json examples/clean.png
@@ -104,7 +111,10 @@ python png_mask_audit.py original.png plan.json export.png --json
 
 - **返回 0** 表示满足清单和文件规则。仍要人工确认有没有漏标。
 - **返回 1** 表示导出尺寸、像素或附加数据未通过。导出尺寸不同时跳过像素比较。工具不会自动缩放或旋转。框内要求颜色完全一致且 Alpha 等于 255，错色和透明计数可能重叠。原本已符合要求的像素也能通过。框外逐像素比较 RGBA，包括完全透明像素下的 RGB。
-- **返回 2** 表示命令、清单或文件无效，或格式不支持。根据报错修正后复查。
+- **返回 2** 表示命令、清单或文件无效，或格式不支持。检查提示对应的文件是否存在、JSON 语法和依赖是否正确，再复查。
+- **返回 130** 表示检查中途被打断。没有得出结论，交付前请重新运行。
+
+超过 8 个矩形时，文字报告列出通过和失败总数，按清单顺序最多显示前 8 个失败矩形。`--json` 保留全部结果。交付图有附加块时，`ancillary_categories` 会按文本、EXIF、色彩、分辨率和时间等类别计数，未识别的类型归入 `unclassified`，不回显私有块名。
 
 严格规则会拦下交付图中的所有附加块，包括 EXIF、文本、色彩配置和分辨率。`copied` 按完整块的字节匹配并考虑重复次数，不能证明来源。`other` 包括新增或重新编码的附加块。报告只列尺寸、数量和坐标等检查结果，不回显路径、像素颜色或元数据内容。
 
@@ -117,6 +127,6 @@ python -m unittest discover -s tests -v
 python checks/acceptance.py
 ```
 
-Tested on macOS 27.2.1 (26B131), arm64, CPython 3.12.16 and Pillow 13.0.0. The 16 tests include the published examples. The independent script runs 48 seeded image pairs and 26 boundary cases in separate CLI processes. It checks the verdicts, selected report fields, unchanged inputs and absence of extra files in the fixture directory.
+Tested on macOS 27.2.1 (26B131), arm64, CPython 3.12.16 and Pillow 13.0.0. The 26 tests cover the examples, first run, metadata reports and input checks. Linux and Windows were not tested. The independent script runs 48 seeded image pairs and 26 boundary cases in separate CLI processes. It checks the verdicts, selected report fields, unchanged inputs and absence of extra files in the fixture directory.
 
-实测环境为 macOS 27.2.1（26B131）、arm64、CPython 3.12.16、Pillow 13.0.0。16 项测试包含上面的快速开始。独立脚本另跑 48 组合成图和 26 个边界用例，核对返回码、报告字段、输入文件是否原样保留以及样本目录内是否产生额外文件。
+实测环境为 macOS 27.2.1（26B131）、arm64、CPython 3.12.16、Pillow 13.0.0。26 项测试涵盖快速开始、元数据报告和输入检查。未实测 Linux 和 Windows。独立脚本另跑 48 组合成图和 26 个边界用例，核对返回码、报告字段、输入文件是否原样保留以及样本目录内是否产生额外文件。

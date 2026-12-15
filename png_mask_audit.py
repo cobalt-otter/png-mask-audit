@@ -5,12 +5,18 @@ from collections import Counter
 import hashlib
 from io import BytesIO
 import json
+from pathlib import Path
 import re
 import struct
 import sys
+from textwrap import fill
 import zlib
 
-from PIL import Image, ImageChops
+try:
+    from PIL import Image, ImageChops
+except (ImportError, OSError):
+    # Keep help and machine-readable setup errors available before installation.
+    Image = ImageChops = None
 
 
 MAX_PLAN = 1 << 20
@@ -20,6 +26,14 @@ MAX_PIXELS = 1 << 24
 MAX_SIDE = 65535
 MAX_CHUNKS = 8192
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+# Report a fixed vocabulary only. Never echo private chunk names or read their values.
+CHUNK_CATEGORIES = {
+    b"tEXt": "text", b"zTXt": "text", b"iTXt": "text",
+    b"eXIf": "EXIF", b"tIME": "time", b"pHYs": "resolution",
+    b"iCCP": "color", b"sRGB": "color", b"gAMA": "color", b"cHRM": "color",
+    b"cICP": "color", b"mDCV": "color", b"cLLI": "color", b"sBIT": "color",
+}
 
 
 class InvalidInput(Exception):
@@ -138,7 +152,8 @@ def inspect_png(raw):
                     "Animation, palettes and tRNS are unsupported.")
             require(kind[:1].islower(), "Unexpected critical PNG chunk.")
             closed_data = seen_data
-            extra[hashlib.sha256(chunk).digest()] += 1
+            group = CHUNK_CATEGORIES.get(kind, "unclassified")
+            extra[group, hashlib.sha256(chunk).digest()] += 1
             continue
         core.write(chunk)
     raise InvalidInput("Too many PNG chunks.")
@@ -200,6 +215,11 @@ def audit(original_path, plan_path, export_path):
         "first_outside_change": None,
         "rectangles": None,
     }
+    if total:
+        groups = Counter()
+        for (group, _), count in chunks.items():
+            groups[group] += count
+        report["ancillary_categories"] = dict(groups)
     if size != export.size:
         return report
 
@@ -225,6 +245,11 @@ def audit(original_path, plan_path, export_path):
     return report
 
 
+DETAIL_LIMIT = 8
+CHECK_COMMAND = "python png_mask_audit.py ORIGINAL.png PLAN.json EXPORT.png"
+USAGE_ERROR = "Expected ORIGINAL.png PLAN.json EXPORT.png or --demo. See --help."
+
+
 def summary(report):
     print(report["status"].upper())
     for key in ("original", "export"):
@@ -232,46 +257,108 @@ def summary(report):
         print(f"{key.title()} size: {w} x {h}")
     print("Export ancillary chunks: {total} ({copied} copied, {other} other)".format(
         **report["ancillary_chunks"]))
+    if report.get("ancillary_categories"):
+        groups = (f"{name} {count}" for name, count in report["ancillary_categories"].items())
+        print(fill("Metadata groups: " + ", ".join(groups), width=72, subsequent_indent="  "))
+        print("Any ancillary chunk fails this check. Export without embedded data.")
     if not report["dimensions_match"]:
         print("Dimensions differ. Pixel checks skipped.")
         return
     print("Changed pixels outside rectangles:", report["outside_changed_pixels"])
     if report["first_outside_change"]:
         print("First outside change:", report["first_outside_change"])
-    for rect in report["rectangles"]:
-        print("Rectangle {index} [{status}] of {pixels} pixels: {wrong_rgb_pixels} wrong RGB, "
-              "{nonopaque_pixels} nonopaque, {unchanged_pixels} unchanged (informational)"
-              .format(**rect))
+    rectangles = report["rectangles"]
+    shown = rectangles
+    if len(rectangles) > DETAIL_LIMIT:
+        failed = [r for r in rectangles if r["status"] == "fail"]
+        print(f"Rectangles: {len(rectangles) - len(failed)} passed, {len(failed)} failed")
+        shown = failed[:DETAIL_LIMIT]
+    for rect in shown:
+        print("Rectangle {index} [{status}] of {pixels} pixels".format(**rect))
+        print("  {wrong_rgb_pixels} wrong RGB, {nonopaque_pixels} nonopaque, "
+              "{unchanged_pixels} unchanged (informational)".format(**rect))
         if rect["first_mismatch"]:
             print("  First mismatch:", rect["first_mismatch"])
+    if len(shown) < len(rectangles):
+        print(f"{len(rectangles) - len(shown)} omitted. Use --json for all rectangle details.")
 
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise InvalidInput("Expected ORIGINAL.png PLAN.json EXPORT.png [--json].")
+        # argparse's original message can contain private file names.
+        raise InvalidInput(USAGE_ERROR)
+
+
+def parse_options(args):
+    parser = Parser(
+        prog="png_mask_audit.py", allow_abbrev=False, add_help=False,
+        usage="%(prog)s ORIGINAL.png PLAN.json EXPORT.png [--json]\n"
+              "       %(prog)s --demo [--json]",
+        description="Check solid colors and opacity inside the planned rectangles, unchanged "
+                    "pixels outside and no ancillary chunks in the export. No files are edited.",
+        epilog="Exit codes are 0 for pass, 1 for a failed check and 2 for an input or setup "
+               "error. A pass cannot detect a missing rectangle.",
+    )
+    parser.add_argument("original", nargs="?", metavar="ORIGINAL.png", help="original screenshot")
+    parser.add_argument("plan", nargs="?", metavar="PLAN.json",
+                        help="rectangles in original image pixels and their #RRGGBB colors")
+    parser.add_argument("export", nargs="?", metavar="EXPORT.png", help="finished masked PNG")
+    parser.add_argument("--demo", action="store_true", help="check the bundled clean synthetic PNG")
+    parser.add_argument("--json", action="store_true", help="write one full JSON report to stdout")
+    parser.add_argument("-h", "--help", action="store_true", help="show this help and exit")
+    options = parser.parse_args(args)
+    if options.help:
+        require(len(args) == 1, "Use --help on its own.")
+        parser.print_help()
+    elif options.demo:
+        require(len(args) == 1 + int(options.json), "Use --demo alone or with --json.")
+        folder = Path(__file__).resolve().parent / "examples"
+        options.original = folder / "original.png"
+        options.plan = folder / "plan.json"
+        options.export = folder / "clean.png"
+    else:
+        require(options.export is not None, USAGE_ERROR)
+    return options
+
+
+def show_error(args, message):
+    if "--json" in args:
+        print(json.dumps({"status": "error", "error": message}))
+    else:
+        print("ERROR:", message, file=sys.stderr)
 
 
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
-    parser = Parser(description=__doc__, allow_abbrev=False, prog="png_mask_audit.py")
-    parser.add_argument("original", metavar="ORIGINAL.png")
-    parser.add_argument("plan", metavar="PLAN.json")
-    parser.add_argument("export", metavar="EXPORT.png")
-    parser.add_argument("--json", action="store_true", help="emit a JSON report")
+    if not args:
+        print("Try the bundled synthetic example\n"
+              "  python png_mask_audit.py --demo\n"
+              "Check your own export\n"
+              f"  {CHECK_COMMAND}\n"
+              "Use --json for a full report or --help for details.", file=sys.stderr)
+        return 2
     try:
-        options = parser.parse_args(args)
+        options = parse_options(args)
+        if options.help:
+            return 0
+        require(sys.version_info >= (3, 11), "Use Python 3.11 or later with Pillow.")
+        require(Image is not None, "Cannot load Pillow. From the project directory run "
+                "python -m pip install -r requirements.txt")
         report = audit(options.original, options.plan, options.export)
     except InvalidInput as exc:
-        message = str(exc)
-        if "--json" in args:
-            print(json.dumps({"status": "error", "error": message}))
-        else:
-            print("ERROR:", message, file=sys.stderr)
+        show_error(args, str(exc))
         return 2
+    except KeyboardInterrupt:
+        show_error(args, "Audit interrupted. No verdict.")
+        return 130
     if options.json:
         print(json.dumps(report))
     else:
+        if options.demo:
+            print("Bundled demo (synthetic PNGs)")
         summary(report)
+        if options.demo:
+            print("Check your own export with\n  " + CHECK_COMMAND)
     return 0 if report["status"] == "pass" else 1
 
 
