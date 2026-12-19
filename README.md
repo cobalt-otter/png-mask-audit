@@ -57,7 +57,7 @@ Record the original's stored width and height, then list the rectangles to check
 
 Use integer **image pixels** from the top left, starting at zero. The first box includes columns 65 through 288 and rows 182 through 219. Its right and bottom endpoints are excluded. Convert screen points or CSS coordinates to stored pixels before writing the plan. The tool never rescales or rotates either image.
 
-Use UTF-8 JSON without a BOM. Supply exactly the keys shown, 1–1024 non-overlapping rectangles, positive sizes and six-digit hex RGB colors. Edges may touch. Duplicate keys, out-of-bounds boxes, extra fields and fractional values are errors. The plan limit is 1 MiB.
+Use UTF-8 JSON without a BOM. Supply exactly the keys shown, 1–1024 non-overlapping rectangles, positive sizes and six-digit hex RGB colors. Edges may touch. Duplicate keys, out-of-bounds boxes, extra fields and fractional values are errors. The plan limit is 1 MiB. For JSON syntax errors, check the reported line and column (both start at 1).
 
 ### Read the result
 
@@ -103,7 +103,7 @@ python png_mask_audit.py examples/original.png examples/plan.json examples/fault
 
 按 [plan.json](examples/plan.json) 的格式填写原图的实际像素宽高。坐标从左上角 `[0,0]` 开始，向右、向下递增。第一个矩形覆盖第 65 至 288 列和第 182 至 219 行，右、下边界不包含在内。高分屏的逻辑点和浏览器 CSS 坐标须先换算成原图像素。
 
-清单限 1 MiB，使用无 BOM 的 UTF-8 JSON。只接受示例中的字段，坐标和尺寸须为整数，宽高须为正，颜色按 `#RRGGBB` 填写。可写 1 至 1024 个矩形，允许贴边，禁止重叠、越界和重复键。
+JSON 语法错误提示中的行号和列号均从 1 开始。清单限 1 MiB，使用无 BOM 的 UTF-8 JSON。只接受示例中的字段，坐标和尺寸须为整数，宽高须为正，颜色按 `#RRGGBB` 填写。可写 1 至 1024 个矩形，允许贴边，禁止重叠、越界和重复键。
 
 ```sh
 python png_mask_audit.py original.png plan.json export.png --json
@@ -127,6 +127,6 @@ python -m unittest discover -s tests -v
 python checks/acceptance.py
 ```
 
-Tested on macOS 27.2.1 (26B131), arm64, CPython 3.12.16 and Pillow 13.0.0. The 26 tests cover the examples, first run, metadata reports and input checks. Linux and Windows were not tested. The independent script runs 48 seeded image pairs and 26 boundary cases in separate CLI processes. It checks the verdicts, selected report fields, unchanged inputs and absence of extra files in the fixture directory.
+Tested on macOS 27.2.1 (26B131), arm64, CPython 3.12.16 and Pillow 13.0.0. The tests cover the examples, first run, metadata reports and input checks. Linux and Windows were not tested. The independent script runs 48 seeded image pairs and 26 boundary cases in separate CLI processes. It checks the verdicts, selected report fields, unchanged inputs and absence of extra files in the fixture directory.
 
-实测环境为 macOS 27.2.1（26B131）、arm64、CPython 3.12.16、Pillow 13.0.0。26 项测试涵盖快速开始、元数据报告和输入检查。未实测 Linux 和 Windows。独立脚本另跑 48 组合成图和 26 个边界用例，核对返回码、报告字段、输入文件是否原样保留以及样本目录内是否产生额外文件。
+实测环境为 macOS 27.2.1（26B131）、arm64、CPython 3.12.16、Pillow 13.0.0。测试涵盖快速开始、元数据报告和输入检查。未实测 Linux 和 Windows。独立脚本另跑 48 组合成图和 26 个边界用例，核对返回码、报告字段、输入文件是否原样保留以及样本目录内是否产生额外文件。

@@ -46,8 +46,13 @@ def require(condition, message):
 
 
 def read_limited(path, limit):
-    with open(path, "rb") as stream:
-        data = stream.read(limit + 1)
+    try:
+        with open(path, "rb") as stream:
+            data = stream.read(limit + 1)
+    except FileNotFoundError:
+        raise InvalidInput("File not found. Check the input path.") from None
+    except (IsADirectoryError, PermissionError):
+        raise InvalidInput("Expected a file with read access. Check the path and permissions.") from None
     require(len(data) <= limit, "File exceeds size limit.")
     return data
 
@@ -69,7 +74,13 @@ def check_size(width, height):
 
 def read_plan(path):
     raw = read_limited(path, MAX_PLAN)
-    plan = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    require(not raw.startswith(b"\xef\xbb\xbf"), "Save as UTF-8 without a BOM.")
+    try:
+        plan = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    except UnicodeDecodeError:
+        raise InvalidInput("Expected UTF-8 text.") from None
+    except json.JSONDecodeError as exc:
+        raise InvalidInput(f"Invalid JSON at line {exc.lineno}, column {exc.colno}.") from None
     require(isinstance(plan, dict) and plan.keys() == {"width", "height", "rectangles"},
             "Expected width, height and rectangles.")
     width, height = plan["width"], plan["height"]

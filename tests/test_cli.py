@@ -79,6 +79,22 @@ class CommandLine(unittest.TestCase):
         self.assertIn("Rectangle 2 [fail]", text)
         self.assertIn("1 nonopaque", text)
 
+    def test_input_errors_distinguish_paths_encoding_and_syntax(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = Path(directory) / "secret-stub.json"
+            self.assertIn("Original: File not found", self.cli(plan, *CLEAN[1:], code=2))
+            self.assertIn("Export: Expected a file", self.cli(*CLEAN[:2], directory, code=2))
+            for data, hint in [
+                (b'{"secret-stub": 1,\n  ]', "line 2, column 3"),
+                (b"\xef\xbb\xbf{}", "BOM"),
+                (b"secret-stub\xff", "UTF-8"),
+            ]:
+                with self.subTest(hint=hint):
+                    plan.write_bytes(data)
+                    error = self.cli(CLEAN[0], plan, CLEAN[2], "--json", code=2)["error"]
+                    self.assertTrue(error.startswith("Plan: "))
+                    self.assertIn(hint, error)
+
     def test_invalid_arguments_cannot_pass_or_echo_input(self):
         self.assertIn("--help", self.cli("--secret-stub", code=2))
         for args in [(), ("--dem",), ("--demo", "--demo"), ("--demo", "--help"),
