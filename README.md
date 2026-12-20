@@ -2,7 +2,7 @@
 
 Verify a finished screenshot against the original and a hand-written rectangle plan. Run one local command before sharing the export. It reads three files, reports any mismatch and leaves the inputs untouched.
 
-[中文快速开始](#cn) · [Sample plan](examples/plan.json) · [Alternatives and sources](ALTERNATIVES.md) · [MIT](LICENSE)
+[中文快速开始](#cn) · [Sample plan](examples/plan.json) · [Alternatives and sources](ALTERNATIVES.md) · [MITNC-1.0](LICENSE)
 
 | Synthetic original | Export with three faults |
 | --- | --- |
@@ -130,3 +130,5 @@ python checks/acceptance.py
 Tested on macOS 27.2.1 (26B131), arm64, CPython 3.12.16 and Pillow 13.0.0. The tests cover the examples, first run, metadata reports and input checks. Linux and Windows were not tested. The independent script runs 48 seeded image pairs and 26 boundary cases in separate CLI processes. It checks the verdicts, selected report fields, unchanged inputs and absence of extra files in the fixture directory.
 
 实测环境为 macOS 27.2.1（26B131）、arm64、CPython 3.12.16、Pillow 13.0.0。测试涵盖快速开始、元数据报告和输入检查。未实测 Linux 和 Windows。独立脚本另跑 48 组合成图和 26 个边界用例，核对返回码、报告字段、输入文件是否原样保留以及样本目录内是否产生额外文件。
+
+本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。
