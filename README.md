@@ -132,3 +132,8 @@ Tested on macOS 27.2.1 (26B131), arm64, CPython 3.12.16 and Pillow 13.0.0. The t
 实测环境为 macOS 27.2.1（26B131）、arm64、CPython 3.12.16、Pillow 13.0.0。测试涵盖快速开始、元数据报告和输入检查。未实测 Linux 和 Windows。独立脚本另跑 48 组合成图和 26 个边界用例，核对返回码、报告字段、输入文件是否原样保留以及样本目录内是否产生额外文件。
 
 本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。
+
+
+## Localisation fields (Round 1 additions)
+
+The JSON report adds `outside_bbox` (`[x0, y0, x1, y1]` half-open bounding box of all pixel differences outside the plan rectangles, or `null`), `masked_pixels` and `masked_fraction` (share of image pixels covered by the planned non-overlapping rectangles, rounded to 6 decimals). These are `null` when dimensions differ. Exit codes and pass/fail rules are unchanged. Input paths are opened non-blocking and verified to be regular files so FIFOs/devices cannot stall the check.
