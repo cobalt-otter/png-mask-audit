@@ -5,8 +5,10 @@ from collections import Counter
 import hashlib
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import struct
 import sys
 from textwrap import fill
@@ -46,13 +48,23 @@ def require(condition, message):
 
 
 def read_limited(path, limit):
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
     try:
-        with open(path, "rb") as stream:
-            data = stream.read(limit + 1)
+        fd = os.open(path, flags)
     except FileNotFoundError:
         raise InvalidInput("File not found. Check the input path.") from None
-    except (IsADirectoryError, PermissionError):
+    except OSError:
         raise InvalidInput("Expected a file with read access. Check the path and permissions.") from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise InvalidInput("Expected a file with read access. Check the path and permissions.")
+        with os.fdopen(fd, "rb") as stream:
+            fd = -1
+            data = stream.read(limit + 1)
+    finally:
+        if fd >= 0:
+            os.close(fd)
     require(len(data) <= limit, "File exceeds size limit.")
     return data
 
@@ -224,6 +236,9 @@ def audit(original_path, plan_path, export_path):
         "ancillary_chunks": {"total": total, "copied": copied, "other": total - copied},
         "outside_changed_pixels": None,
         "first_outside_change": None,
+        "outside_bbox": None,
+        "masked_pixels": None,
+        "masked_fraction": None,
         "rectangles": None,
     }
     if total:
@@ -250,7 +265,12 @@ def audit(original_path, plan_path, export_path):
             "first_mismatch": first, "status": "fail" if first else "pass",
         })
     report.update(outside_changed_pixels=nonzero(outside), rectangles=results,
-                  first_outside_change=first_pixel(outside))
+                  first_outside_change=first_pixel(outside),
+                  outside_bbox=list(outside.getbbox()) if nonzero(outside) else None)
+    width, height = size
+    masked_total = sum(item["pixels"] for item in results)
+    report["masked_pixels"] = masked_total
+    report["masked_fraction"] = round(masked_total / (width * height), 6)
     if not total and not report["outside_changed_pixels"] and all(r["status"] == "pass" for r in results):
         report["status"] = "pass"
     return report
@@ -275,7 +295,12 @@ def summary(report):
     if not report["dimensions_match"]:
         print("Dimensions differ. Pixel checks skipped.")
         return
+    if report.get("masked_pixels") is not None:
+        print(f"Planned mask coverage: {report['masked_pixels']} pixels "
+              f"({report['masked_fraction']:.6%})")
     print("Changed pixels outside rectangles:", report["outside_changed_pixels"])
+    if report.get("outside_bbox"):
+        print("Outside change bounding box [x0, y0, x1, y1]:", report["outside_bbox"])
     if report["first_outside_change"]:
         print("First outside change:", report["first_outside_change"])
     rectangles = report["rectangles"]
